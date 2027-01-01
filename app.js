@@ -1,16 +1,16 @@
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { ACTIONS, DEFAULT_SKILLS, LIMIT, NS, ladName, mergeRoll, odds, readRoll, readSheet, rnd, rollDice, sgn } from "./shared.js";
+import { ACTIONS, DEFAULT_SKILLS, DIST, LIMIT, NS, ladName, mergeRoll, odds, outcome, readRoll, readSheet, rnd, rollDice, sgn } from "./shared.js";
 import { SHEET_KEY, loadHistory, loadSheet, local, saveHistory, updateSheet } from "./store.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const ACT = {
-  overcome: { name: "Overcome", th: "ฝ่าอุปสรรค" },
-  advantage: { name: "Create Advantage", th: "สร้างความได้เปรียบ" },
-  attack: { name: "Attack", th: "โจมตี" },
-  defend: { name: "Defend", th: "ป้องกัน" },
-  free: { name: "อื่น ๆ", th: "ทอดอิสระ" },
+  overcome: { name: "Overcome", short: "Overcome", th: "ฝ่าอุปสรรค", icon: '<path d="M3 19h5v-5h5V9h5V4M14 4h4v4"/>' },
+  advantage: { name: "Create Advantage", short: "Advantage", th: "สร้างความได้เปรียบ", icon: '<path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/>' },
+  attack: { name: "Attack", short: "Attack", th: "โจมตี", icon: '<path d="M20 4l-1 5L9 19l-4-4L15 5zM4 13l7 7M6.500 17.500L3 21"/>' },
+  defend: { name: "Defend", short: "Defend", th: "ป้องกัน", icon: '<path d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6z"/>' },
+  free: { name: "ทอดอิสระ", short: "ทอดอิสระ", th: "ไม่ผูกกับแอ็กชัน", icon: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.500v7M8.500 12h7"/>' },
 };
 const OUT = {
   overcome: { fail: "ล้มเหลว (หรือสำเร็จโดยแลกต้นทุนหนัก)", tie: "สำเร็จ แต่มีต้นทุนเล็กน้อย", success: "สำเร็จ", style: "สำเร็จอย่างโดดเด่น ได้ boost เพิ่ม" },
@@ -19,7 +19,7 @@ const OUT = {
   defend: { fail: "ป้องกันไม่สำเร็จ", tie: "ฝ่ายตรงข้ามได้ผลระดับเสมอ", success: "ป้องกันสำเร็จ", style: "ป้องกันสำเร็จ + ได้ boost" },
   free: { fail: "ต่ำกว่าเป้า", tie: "เท่าเป้า", success: "สูงกว่าเป้า", style: "สูงกว่าเป้า 3+" },
 };
-const RES_TH = { fail: "แพ้", tie: "เสมอ", success: "ชนะ", style: "สไตล์" };
+const RES_TH = { fail: "ไม่ถึงเป้า", tie: "เสมอ", success: "สำเร็จ", style: "มีสไตล์" };
 
 let me = { id: "", name: "", color: "#888888", role: "PLAYER" };
 let party = [];
@@ -32,6 +32,7 @@ let dmode = local.get("panelDice", "3d");
 const st = { action: "overcome", skill: 2, label: "", opp: "2", free: 0, paid: 0, mods: [], secret: false, ...local.get("form", {}) };
 if (!ACTIONS.includes(st.action)) st.action = "overcome";
 if (!Array.isArray(st.mods)) st.mods = [];
+const MOD = "modifier";                    // ชื่อเมื่อไม่ได้ตั้งเอง
 const saveForm = () => local.set("form", { ...st, free: 0, paid: 0 });
 
 const err = m => OBR.notification.show(m, "ERROR");
@@ -66,7 +67,6 @@ function saveOnClose() {
 }
 function refreshSheetViews() {
   const fp = $("#fpn"); if (fp) fp.textContent = sheet.fp;
-  const rf = $("#rf"); if (rf) rf.textContent = `Refresh (→ ${Math.max(sheet.refresh, sheet.fp)})`;
   $("#fpbar").textContent = `${sheet.fp} FP`;
   renderSkillChips(); renderParty();
 }
@@ -91,25 +91,23 @@ const ladderOptions = sel => { let o = ""; for (let n = 8; n >= -2; n--) o += `<
 
 function buildRoll() {
   $("#roll").innerHTML = `
-  <div id="last" aria-live="polite"></div>
-  <div class="seg" role="group" aria-label="แอ็กชัน">${ACTIONS.map(k => `<button type="button" data-act="${k}"><b>${ACT[k].name}</b><span>${ACT[k].th}</span></button>`).join("")}</div>
+  <div id="last" class="tray" aria-live="polite"></div>
+  <div class="seg" role="group" aria-label="แอ็กชัน">${ACTIONS.map(k => `<button type="button" data-act="${k}" title="${ACT[k].name}: ${ACT[k].th}"><svg viewBox="0 0 24 24" aria-hidden="true">${ACT[k].icon}</svg>${ACT[k].short}</button>`).join("")}</div>
   <div class="chips" id="skills"></div>
   <div class="row">
-    <div><label for="lbl">ข้อความ / ชื่อทักษะ</label><input id="lbl" maxlength="80" placeholder="เช่น Fight, Notice" value="${esc(st.label)}"></div>
-    <div class="fix" style="width:150px"><label for="skill">ระดับทักษะ</label><select id="skill">${ladderOptions(+st.skill)}</select></div>
+    <div><label for="lbl">ทักษะ</label><input id="lbl" maxlength="80" placeholder="เช่น Fight, Notice" value="${esc(st.label)}"></div>
+    <div class="fix" style="width:142px"><label for="skill">ระดับ</label><select id="skill">${ladderOptions(+st.skill)}</select></div>
   </div>
   <div class="row">
-    ${stepper("opp", "เป้า (ว่าง = ไม่เทียบ)", st.opp)}
-    ${stepper("free", "Invoke ฟรี +2", 0, 0)}
-    ${stepper("paid", "Invoke FP +2", 0, 0)}
+    ${stepper("opp", "เป้า (เว้นว่างได้)", st.opp)}
+    ${stepper("free", "Invoke ฟรี", 0, 0)}
+    ${stepper("paid", "Invoke ใช้ FP", 0, 0)}
   </div>
-  <label for="mn">Modifier</label>
+  <div><label for="mn">Modifier</label>
   <div class="row">
-    <input id="mn" maxlength="60" placeholder="ชื่อ เช่น ได้เปรียบ, ของดี">
-    <input id="mv" class="fix" style="width:64px" type="number" value="1" aria-label="ค่า modifier">
-    <button type="button" class="btn fix" id="madd">เพิ่ม</button>
-  </div>
-  <div class="chips">${[-2, -1, 1, 2].map(v => `<button type="button" class="chip ${v > 0 ? "p" : "m"}" data-q="${v}">${sgn(v)}</button>`).join("")}<button type="button" class="chip" data-clear="1">ล้างทั้งหมด</button></div>
+    <input id="mn" maxlength="60" placeholder="ตั้งชื่อ (ไม่บังคับ)">
+    ${[-2, -1, 1, 2].map(v => `<button type="button" class="btn fix q ${v > 0 ? "p" : "m"}" data-q="${v}" aria-label="เพิ่ม modifier ${sgn(v)}">${sgn(v)}</button>`).join("")}
+  </div></div>
   <div class="chips" id="mchips"></div>`;
   $("#secret").checked = st.secret;
   renderAction(); renderSkillChips(); renderMods(); renderLast();
@@ -123,17 +121,21 @@ function renderSkillChips() {
     : `<span class="mu">เพิ่มทักษะในแท็บตัวละคร เพื่อกดเลือกได้จากตรงนี้</span>`;
 }
 function renderMods() {
-  $("#mchips").innerHTML = st.mods.map((m, i) => `<span class="chip ${m.v >= 0 ? "p" : "m"} ${m.on ? "" : "off"}"><button type="button" data-i="${i}" aria-pressed="${!!m.on}">${esc(m.n)} ${sgn(m.v)}</button><button type="button" data-x="${i}" aria-label="ลบ ${esc(m.n)}">✕</button></span>`).join("");
+  $("#mchips").innerHTML = st.mods.map((m, i) => `<span class="chip ${m.v >= 0 ? "p" : "m"} ${m.on ? "" : "off"}"><button type="button" data-i="${i}" aria-pressed="${!!m.on}">${esc(m.n)} <b>${sgn(m.v)}</b></button><button type="button" data-x="${i}" aria-label="ลบ ${esc(m.n)}">✕</button></span>`).join("") + (st.mods.length > 1 ? `<button type="button" class="chip mu" data-clear="1">ล้างทั้งหมด</button>` : "");
   renderOdds(); saveForm();
 }
+/** กราฟ 4dF: แต่ละแท่งคือผลรวมที่เป็นไปได้ สูงตามโอกาส สีตามผล */
 function renderOdds() {
   const opp = num(st.opp);
   const base = +st.skill + st.mods.filter(m => m.on).reduce((a, m) => a + m.v, 0) + 2 * ((+st.free || 0) + (+st.paid || 0));
-  const head = `<div>ก่อนทอด <b>${sgn(base)}</b> ${ladName(base)}</div>`;
-  if (opp == null) { $("#odds").innerHTML = head; return; }
-  const o = Object.entries(odds(base, opp));
-  $("#odds").innerHTML = `${head}<div class="bar" aria-hidden="true">${o.map(([k, v]) => `<i class="${k}" style="flex-grow:${v}"></i>`).join("")}</div>
-    <div class="legend">${o.map(([k, v]) => `<span><i class="${k}"></i>${RES_TH[k]} ${Math.round(v)}%</span>`).join("")}</div>`;
+  const bars = DIST.map((ways, i) => {
+    const t = base + i - 4, res = opp == null ? "tie" : outcome(t - opp);
+    return `<div class="${t === opp ? "aim" : ""}" title="${sgn(t)} ${ladName(t)}: ${(ways / 81 * 100).toFixed(1)}%"><i class="${res}" style="height:${4 + ways * 2}px"></i>${sgn(t)}</div>`;
+  }).join("");
+  const side = opp == null ? `<div>ผลเฉลี่ย</div><div><b style="margin:0">${sgn(base)} ${ladName(base)}</b></div>`
+    : Object.entries(odds(base, opp)).reverse().map(([k, v]) => `<div><i class="${k}"></i>${RES_TH[k]}<b>${Math.round(v)}%</b></div>`).join("");
+  $("#odds").innerHTML = `<div class="bell" aria-hidden="true">${bars}</div><div class="legend">${side}</div>`;
+  $("#go").textContent = `ทอด ${st.label.trim() || "4dF"}`;
 }
 
 function publish(r) {
@@ -190,20 +192,21 @@ function animate3d() {
 function card(r, { own, anim } = {}) {
   const inv = r.free + r.paid;
   const parts = [`เต๋า ${sgn(r.sum)}`, `${esc(r.label) || "ทักษะ"} ${sgn(r.skill)}`, ...r.mods.map(m => `${esc(m.n)} ${sgn(m.v)}`)];
-  if (inv) parts.push(`invoke ×${inv} ${sgn(2 * inv)}`);
-  const meta = [r.secret && "🔒 ลับ", r.opp != null && "vs " + sgn(r.opp), r.rr && "reroll ×" + r.rr, r.at && new Date(r.at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })].filter(Boolean);
-  const res = r.res ? `<div class="res ${r.res}"><b>${sgn(r.shifts)} shifts</b> — ${OUT[r.action][r.res]}</div>` : "";
+  if (inv) parts.push(`invoke ${inv} ครั้ง ${sgn(2 * inv)}`);
+  const meta = [r.secret && "ทอดลับ", r.rr && `ทอดใหม่ ${r.rr} ครั้ง`, r.opp != null && "เป้า " + sgn(r.opp), !own && r.at && new Date(r.at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })].filter(Boolean);
+  const res = r.res ? `<div class="res ${r.res}"><b>${sgn(r.shifts)} shifts</b> ${OUT[r.action][r.res]}</div>` : "";
   const btn = (k, t, title) => `<button type="button" class="btn sm" data-p="${k}" title="${title}">${t}</button>`;
-  const acts = own ? btn("invFree", "+2 ฟรี", "Invoke ฟรี") + btn("invFp", `+2 <span class="fp">FP</span>`, "Invoke ใช้ 1 Fate Point") + btn("rrFree", "Reroll ฟรี", "ทอดใหม่ด้วย Invoke ฟรี") + btn("rrFp", `Reroll <span class="fp">FP</span>`, "ทอดใหม่ ใช้ 1 Fate Point")
-    : r.action === "attack" && r.pid !== me.id ? `<button type="button" class="btn sm" data-def="${r.total}">ตั้งรับ (เป้า ${sgn(r.total)})</button>` : "";
+  const acts = own ? `<span class="g">Invoke +2 ${btn("invFree", "ฟรี", "เพิ่ม +2 ด้วย invoke ฟรี")}${btn("invFp", `<span class="fp">1 FP</span>`, "เพิ่ม +2 ใช้ 1 Fate Point")}</span><span class="g">ทอดใหม่ ${btn("rrFree", "ฟรี", "ทอดใหม่ด้วย invoke ฟรี")}${btn("rrFp", `<span class="fp">1 FP</span>`, "ทอดใหม่ ใช้ 1 Fate Point")}</span>`
+    : r.action === "attack" && r.pid !== me.id ? `<button type="button" class="btn sm" data-def="${r.total}">ตั้งรับ เป้า ${sgn(r.total)}</button>` : "";
+  const total = own ? `${sgn(r.total)}<small>${ladName(r.total)}</small>` : `<small>${ladName(r.total)}</small>${sgn(r.total)}`;
   return `<div class="card">
-    <div class="who"><span><span class="dot" style="background:${esc(r.color)}"></span><b>${esc(r.who)}</b> <span class="mu">${ACT[r.action].name}</span></span><span class="mu">${meta.join(" · ")}</span></div>
-    <div class="dice">${r.dice.map(d => die(d, anim, !own)).join("")}<div class="tot">${sgn(r.total)}<small>${ladName(r.total)}</small></div></div>
-    ${res}<div class="mu">${parts.join(" · ")}</div>
-    ${acts ? `<div class="acts ${own ? "own" : ""}">${acts}</div>` : ""}</div>`;
+    <div class="who"><span><span class="dot" style="background:${esc(r.color)}"></span><b>${esc(r.who)}</b> <span class="mu">${ACT[r.action].name}</span></span><span class="mu meta">${meta.map(m => `<span>${m}</span>`).join("")}</span></div>
+    <div class="dice">${r.dice.map(d => die(d, anim, !own)).join("")}<div class="tot">${total}</div></div>
+    ${res}<div class="sum">${parts.map(p => `<span>${p}</span>`).join("")}</div>
+    ${acts ? `<div class="acts">${acts}</div>` : ""}</div>`;
 }
-function renderLast(anim) { const el = $("#last"); if (el) el.innerHTML = mine ? card(mine, { own: true, anim }) : ""; animate3d(); }
-function renderLog(animId) { $("#log").innerHTML = history.length ? history.map(r => card(r, { anim: r.id === animId })).join("") : `<div class="mu">ยังไม่มีการทอดในห้องนี้</div>`; }
+function renderLast(anim) { const el = $("#last"); if (el) { el.classList.toggle("empty", !mine); el.innerHTML = mine ? card(mine, { own: true, anim }) : `<div class="dice">${[1, -1, 0, 1].map(d => die(d, false, true)).join("")}</div><div>เลือกแอ็กชันและทักษะ แล้วกดทอด ผลจะขึ้นตรงนี้</div>`; } animate3d(); }
+function renderLog(animId) { $("#log").innerHTML = history.length ? history.map(r => card(r, { anim: r.id === animId })).join("") : `<div class="mu">ยังไม่มีการทอดในห้องนี้ เมื่อมีคนทอด ผลจะเก็บไว้ที่นี่แม้คุณปิดแผงอยู่</div>`; }
 
 function applyRoll(data) {
   const r = readRoll(data); if (!r) return;
@@ -221,10 +224,9 @@ const field = (k, label, v, max) => `<input data-k="${k}" aria-label="${label}" 
 function renderSheet() {
   const s = sheet;
   $("#sheet").innerHTML = `
-  <div class="card"><div class="who"><b>Fate Points</b>
-    <div class="fpc"><button type="button" class="btn sm" data-fp="-1" aria-label="ลด Fate Point">−</button><div class="fpn" id="fpn">${s.fp}</div><button type="button" class="btn sm" data-fp="1" aria-label="เพิ่ม Fate Point">+</button></div></div>
-    <div class="row" style="margin-top:8px"><button type="button" class="btn" id="rf">Refresh (→ ${Math.max(s.refresh, s.fp)})</button>
-    <div class="fix" style="width:80px"><input data-k="refresh" type="number" min="0" value="${s.refresh}" aria-label="ค่า Refresh" title="ค่า Refresh"></div></div></div>
+  <div class="purse"><div class="coin" id="fpn">${s.fp}</div>
+    <div><b>Fate Points</b><div class="fpc" style="margin-top:4px"><button type="button" class="btn sm" data-fp="-1" aria-label="ลด Fate Point">−</button><button type="button" class="btn sm" data-fp="1" aria-label="เพิ่ม Fate Point">+</button></div></div>
+    <div class="rf"><div><label for="refresh">Refresh</label><input id="refresh" data-k="refresh" type="number" min="0" value="${s.refresh}"></div><button type="button" class="btn" id="rf" title="เริ่มเซสชัน: เติม Fate Point ให้ถึงค่า Refresh">เติมแต้ม</button></div></div>
   <h3>Aspects</h3>
   ${field("hc", "High Concept", s.hc, LIMIT.hc)}${field("trouble", "Trouble", s.trouble, LIMIT.trouble)}
   <textarea data-k="aspects" maxlength="${LIMIT.aspects}" aria-label="Aspects อื่น ๆ" placeholder="Aspects อื่น ๆ (บรรทัดละอัน)">${esc(s.aspects)}</textarea>
@@ -238,7 +240,7 @@ function renderSheet() {
   <h3>Mental Stress</h3>${boxes(s.ment, "ment")}
   <div style="margin-top:8px"><button type="button" class="btn sm" id="clr">ล้าง Stress (จบฉาก)</button></div>
   <h3>Consequences</h3>
-  ${field("cons.mild", "Mild (−2)", s.cons.mild, LIMIT.cons)}${field("cons.mod", "Moderate (−4)", s.cons.mod, LIMIT.cons)}${field("cons.sev", "Severe (−6)", s.cons.sev, LIMIT.cons)}`;
+  ${[["mild", "Mild −2"], ["mod", "Moderate −4"], ["sev", "Severe −6"]].map(([k, n]) => `<div class="con"><label for="c-${k}">${n}</label><input id="c-${k}" data-k="cons.${k}" maxlength="${LIMIT.cons}" placeholder="ว่าง" value="${esc(s.cons[k])}"></div>`).join("")}`;
 }
 
 /* ---------- แท็บปาร์ตี้ ---------- */
@@ -251,8 +253,8 @@ function renderParty() {
     const cons = [s.cons.mild && "Mild: " + s.cons.mild, s.cons.mod && "Moderate: " + s.cons.mod, s.cons.sev && "Severe: " + s.cons.sev].filter(Boolean);
     const aspects = [s.hc, s.trouble, ...s.aspects.split("\n")].map(a => a.trim()).filter(Boolean);
     const gm = me.role === "GM" && p.id !== me.id ? `<button type="button" class="btn sm" data-g="${esc(p.id)}" data-d="-1">−FP</button> <button type="button" class="btn sm" data-g="${esc(p.id)}" data-d="1">+FP</button>` : "";
-    return `<div class="card"><div class="who">${name}<span><span class="fp"><b>${s.fp}</b> FP</span> ${gm}</span></div>
-      ${aspects.length ? `<div class="mu">${aspects.map(esc).join(" · ")}</div>` : ""}
+    return `<div class="card party"><div class="who">${name}<span class="fpc">${gm}<span class="coin" title="Fate Points">${s.fp}</span></span></div>
+      ${aspects.length ? `<ul class="aspects">${aspects.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
       <div class="tracks"><div><div class="mu">Physical</div>${boxes(s.phys)}</div><div><div class="mu">Mental</div>${boxes(s.ment)}</div></div>
       ${cons.length ? `<div class="bad" style="margin-top:6px">${cons.map(esc).join("<br>")}</div>` : ""}</div>`;
   }).join("");
@@ -286,9 +288,12 @@ function showTab(id) {
   $("footer").hidden = id !== "roll";
   if (id === "sheet") { flushText(); renderSheet(); }
 }
-function addMod() {
-  const v = num($("#mv").value); if (v == null) return;
-  st.mods.push({ n: $("#mn").value.trim() || "modifier", v, on: true }); $("#mn").value = ""; renderMods();
+/** เพิ่ม modifier ถ้าชื่อซ้ำจะรวมกับอันเดิม และหายไปเมื่อรวมกันได้ 0 */
+function addMod(v) {
+  const n = $("#mn").value.trim() || MOD, old = st.mods.find(m => m.n === n && m.on);
+  if (!old) st.mods.push({ n, v, on: true });
+  else if (!(old.v += v)) st.mods.splice(st.mods.indexOf(old), 1);
+  renderMods();
 }
 function setField(id, v) { st[id] = v; $("#" + id).value = v; renderOdds(); saveForm(); }
 
@@ -309,16 +314,15 @@ function bind() {
   roll.addEventListener("keydown", e => {
     if (e.key !== "Enter" || e.isComposing || e.target.tagName !== "INPUT") return;
     e.preventDefault();
-    if (e.target.id === "mn" || e.target.id === "mv") addMod(); else doRoll();
+    if (e.target.id === "mn") addMod(1); else doRoll();
   });
   roll.addEventListener("click", e => {
     const t = e.target.closest("button"); if (!t) return;
     const d = t.dataset;
-    if (t.id === "madd") addMod();
-    else if (d.act) { st.action = d.act; renderAction(); saveForm(); }
+    if (d.act) { st.action = d.act; renderAction(); saveForm(); }
     else if (d.skill) { const k = sheet.skills[+d.skill]; st.label = k.n; $("#lbl").value = k.n; setField("skill", k.v); renderSkillChips(); }
     else if (d.step) { const v = (num(st[d.step]) ?? 0) + +d.d; setField(d.step, d.step === "opp" ? v : Math.max(0, v)); }
-    else if (d.q) { st.mods.push({ n: "modifier", v: +d.q, on: true }); renderMods(); }
+    else if (d.q) addMod(+d.q);
     else if (d.clear) { st.mods = []; renderMods(); }
     else if (d.x) { st.mods.splice(+d.x, 1); renderMods(); }
     else if (d.i) { const m = st.mods[+d.i]; m.on = !m.on; renderMods(); }

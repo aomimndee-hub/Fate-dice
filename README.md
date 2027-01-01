@@ -6,7 +6,7 @@
 
 ## ความสามารถ
 
-- ทอด 4dF พร้อมทักษะ, modifier, invoke (ฟรี / Fate Point), reroll และแถบโอกาสสำเร็จ
+- ทอด 4dF พร้อมทักษะ, modifier, invoke (ฟรี / Fate Point), reroll และกราฟโอกาสสำเร็จ
 - เต๋า 3D บนหน้าจอทุกคน และโหมดทอดลับที่เห็นเฉพาะผู้ทอด
 - ประวัติการทอดแยกตามห้อง บันทึกแม้ปิดแผงอยู่ และปุ่ม "ตั้งรับ" จากการโจมตีของคนอื่น
 - ชีตตัวละคร: Fate Points, aspects, ทักษะ, stunts, stress, consequences
@@ -19,7 +19,7 @@
 | `shared.js` | กติกา, การตรวจข้อมูล (ไม่แตะ DOM / OBR) |
 | `store.js` | localStorage และชีตใน player metadata |
 | `background.js` | บันทึกประวัติ, รับ Fate Point, เปิดเต๋าบนหน้าจอ |
-| `app.js`, `index.html` | แผงหลัก |
+| `app.js`, `index.html`, `style.css` | แผงหลัก |
 | `dice.html` | เต๋าฟิสิกส์ 3D |
 
 ไม่มีขั้นตอน build ทดสอบด้วย `node --test`
