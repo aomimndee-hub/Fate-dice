@@ -15,6 +15,8 @@ nav button{flex:1;padding:10px 4px;background:none;border:0;border-bottom:2px so
 nav button.on{color:var(--tx);border-color:var(--ac)}
 main{flex:1;overflow:auto;padding:12px}
 section{display:none}section.on{display:block}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 label{display:block;color:var(--mu);font-size:12px;margin:10px 0 3px}
 input,select,textarea,button{font:inherit;color:var(--tx)}
 input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
@@ -22,32 +24,51 @@ textarea{resize:vertical;min-height:54px}
 .row{display:flex;gap:8px;align-items:flex-end}.row>*{flex:1}.row>.fix{flex:none}
 .btn{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
 .btn:hover{border-color:var(--ac)}
-.btn.big{width:100%;margin-top:14px;padding:12px;font-size:16px;font-weight:600;background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.big{flex:1;padding:11px;font-size:16px;font-weight:600;background:#5263dc;border-color:#5263dc;color:#fff}
 .btn.sm{padding:3px 8px;font-size:12px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.chip{border:1px solid var(--line);border-radius:99px;padding:2px 10px;cursor:pointer;background:var(--card);user-select:none}
-.chip.off{opacity:.4;text-decoration:line-through}
-.chip.p{border-color:var(--plus)}.chip.m{border-color:var(--minus)}
-.chip i{font-style:normal;color:var(--mu);margin-left:6px}
-.odds{color:var(--mu);font-size:12px;margin-top:8px}
+.chip{border:1px solid var(--line);border-radius:99px;padding:2px 10px;background:var(--card);user-select:none}
+button.chip,.chip button{cursor:pointer}
+.chip button{background:none;border:0;padding:0}.chip button+button{color:var(--mu);margin-left:8px}
+.chip.off{opacity:.5}.chip.off button:first-child{text-decoration:line-through}
+.chip.p{border-color:var(--plus)}.chip.m{border-color:var(--minus)}.chip.sel{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+.seg{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.seg button{grid-column:span 2;padding:5px 4px;background:var(--card);border:1px solid var(--line);border-radius:6px;cursor:pointer;line-height:1.25}
+.seg button:nth-child(n+4){grid-column:span 3}
+.seg b,.seg span{display:block;font-size:12px}.seg span{color:var(--mu);font-size:11px}
+.seg button.on{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+.step{display:flex;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
+.step input{border:0;border-radius:0;text-align:center;padding:6px 0;min-width:0;appearance:textfield;-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{display:none}
+.step button{flex:none;width:30px;border:0;background:none;cursor:pointer}.step button:hover{background:var(--line)}
+footer{border-top:1px solid var(--line);padding:8px 12px 12px}
+.go{display:flex;gap:12px;align-items:center;margin-top:8px}
+.go label{display:flex;gap:6px;align-items:center;margin:0;font-size:13px;cursor:pointer}.go input{width:auto}
+#odds{color:var(--mu);font-size:12px}#odds b{color:var(--tx)}
+.bar{display:flex;gap:2px;height:6px;margin:5px 0;border-radius:3px;overflow:hidden}.bar i{flex:0 0 0}
+.legend{display:flex;justify-content:space-between}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+i.fail{background:var(--minus)}i.tie{background:var(--fp)}i.success{background:var(--plus)}i.style{background:var(--ac)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
-.dice{display:flex;gap:6px;margin:6px 0}
+.dice{display:flex;gap:6px;margin:8px 0;align-items:center}
 .die{width:38px;height:38px;border-radius:8px;display:grid;place-items:center;font-size:22px;font-weight:700;border:2px solid var(--line)}
 .die.p{color:var(--plus);border-color:var(--plus)}.die.m{color:var(--minus);border-color:var(--minus)}.die.z{color:var(--mu)}
 .die.spin{animation:sp .35s ease-out}@keyframes sp{from{transform:rotate(-120deg) scale(.4);opacity:0}}
 @media(prefers-reduced-motion:reduce){.die.spin{animation:none}}
-.tot{font-size:26px;font-weight:700}
+.tot{margin-left:auto;text-align:right;font-size:28px;font-weight:700;line-height:1.1}.tot small{display:block;font-size:12px;font-weight:400;color:var(--mu)}
 .who{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 .mu{color:var(--mu);font-size:12px}
-.good{color:var(--plus)}.bad{color:var(--minus)}.fp{color:var(--fp)}
+.res.fail,.bad{color:var(--minus)}.res.tie,.fp{color:var(--fp)}.res.success,.res.style{color:var(--plus)}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.acts.own{display:grid;grid-template-columns:repeat(4,1fr)}
 .boxes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.box{width:28px;height:28px;border:2px solid var(--line);border-radius:5px;background:none;cursor:pointer}
-.box.x{background:var(--minus);border-color:var(--minus)}
+.box{width:28px;height:28px;display:grid;place-items:center;padding:0;border:2px solid var(--line);border-radius:5px;background:none;color:var(--mu);font-size:12px}
+button.box{cursor:pointer}.box.x{background:var(--minus);border-color:var(--minus);color:#fff}
+.tracks{display:flex;gap:16px;margin-top:6px}.fpc{display:flex;align-items:center;gap:4px}
+#sheet input[data-k]:not([type=number]),.sk{margin-bottom:6px}
 .fpn{font-size:30px;font-weight:700;color:var(--fp);min-width:44px;text-align:center}
 h3{margin:14px 0 4px;font-size:13px;color:var(--mu);font-weight:600}
-.scene{width:44px;height:44px;perspective:320px;margin:0 6px 0 2px}
+.scene{width:44px;height:44px;perspective:320px;margin:6px 7px 10px}
 .tilt{width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(-20deg) rotateY(24deg)}
 .cube{width:100%;height:100%;position:relative;transform-style:preserve-3d}
 .face{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;font-weight:700;border:2px solid var(--line);border-radius:8px;background:var(--card);backface-visibility:hidden}
@@ -55,18 +76,25 @@ h3{margin:14px 0 4px;font-size:13px;color:var(--mu);font-weight:600}
 </style>
 </head>
 <body>
-<nav>
-  <button data-t="roll" class="on">ทอด</button>
-  <button data-t="log">ประวัติ</button>
-  <button data-t="sheet">ตัวละคร</button>
-  <button data-t="party">ปาร์ตี้</button>
+<nav role="tablist">
+  <button role="tab" data-t="roll" class="on">ทอด</button>
+  <button role="tab" data-t="log">ประวัติ</button>
+  <button role="tab" data-t="sheet">ตัวละคร</button>
+  <button role="tab" data-t="party">ปาร์ตี้</button>
+  <button role="tab" data-t="settings">ตั้งค่า</button>
 </nav>
 <main>
   <section id="roll" class="on"></section>
   <section id="log"></section>
   <section id="sheet"></section>
   <section id="party"></section>
+  <section id="settings"></section>
 </main>
+<footer hidden>
+  <div id="odds"></div>
+  <div class="go"><button type="button" class="btn big" id="go">ทอด 4dF</button>
+  <label title="เห็นผลเฉพาะคุณ"><input type="checkbox" id="secret">ทอดลับ</label><span class="fp" id="fpbar"></span></div>
+</footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -20,26 +20,17 @@ canvas{position:fixed;inset:0}
 <script>
 const q = new URLSearchParams(location.search);
 const dice = (q.get("d") || "0,0,0,0").split(",").map(Number).filter(n => [-1, 0, 1].includes(n)).slice(0, 8);
-const total = Number(q.get("t") || 0), name = q.get("n") || "", color = q.get("c") || "#888";
-const LAD = { 8: "Legendary", 7: "Epic", 6: "Fantastic", 5: "Superb", 4: "Great", 3: "Good", 2: "Fair", 1: "Average", 0: "Mediocre", "-1": "Poor", "-2": "Terrible" };
-const sgn = n => (n >= 0 ? "+" : "") + n;
+const total = Number(q.get("t") || 0), name = q.get("n") || "", color = q.get("c") || "#888", ladder = q.get("l") || "";
+const sgn = n => (n < 0 ? "−" : "+") + Math.abs(n);
 const rnd = n => Math.floor(Math.random() * n);
 const rf = (a, b) => a + Math.random() * (b - a);
 const DBG = q.has("debug");
 if (DBG) document.documentElement.style.background = "#2b3045";
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-/* รายงานสถานะกลับไปให้ background (ใช้ตอน debug: ?rep=1) */
-const rq = []; let rsend = null;
-function rep(t) { rq.push(Math.round(performance.now()) + "ms " + t); if (rsend) rsend(); }
-if (q.has("rep")) import("https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm").then(({ default: OBR }) => OBR.onReady(() => {
-  rsend = () => { while (rq.length) OBR.broadcast.sendMessage("com.fatecore.dice/status", { t: rq.shift() }, { destination: "LOCAL" }); };
-  rsend();
-})).catch(() => {});
-rep("เริ่ม " + innerWidth + "x" + innerHeight);
 const tag = document.getElementById("tag");
 function tagIn(delay) {
   document.getElementById("dot").style.background = /^#[0-9a-f]{3,8}$/i.test(color) ? color : "#888";
-  document.getElementById("txt").textContent = `${name} · ${sgn(total)} ${LAD[total] ?? ""}`.trim();
+  document.getElementById("txt").textContent = `${name} · ${sgn(total)} ${ladder}`.trim();
   if (calm) tag.style.opacity = 1; else tag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay, fill: "forwards" });
 }
 function fadeAll(els, delay) { if (!calm && !DBG) els.forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, delay, fill: "forwards" })); }
@@ -96,10 +87,11 @@ async function cssDice() {
 async function run() {
   const [THREE, CANNON] = await Promise.all([import("three"), import("cannon-es")]);
   const [W, H] = await stableSize(), n = dice.length;
-  rep("ขนาดนิ่ง " + W + "x" + H);
   if (!n) return;
   const S = Math.round(Math.min(Math.max(Math.min(W, H) * 0.1, 56), 100)); // ขนาดเต๋า (px)
   const hz = H / (2 * S), hx = W / (2 * S);                                // ครึ่งจอ หน่วย = 1 ลูกเต๋า
+
+  const wx = hx - .8, wz = hz - .8;                                        // กำแพงร่นเข้ามา เพราะมุมกล้องดันหน้าบนของเต๋าออกนอกจอ
 
   /* โลกฟิสิกส์: พื้น + กำแพงรอบจอ + เพดาน */
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -60, 0) });
@@ -108,18 +100,18 @@ async function run() {
   const floor = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), material: mat });
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0); world.addBody(floor);
   const wall = (x, y, z, sx, sy, sz) => { const b = new CANNON.Body({ mass: 0, material: mat, shape: new CANNON.Box(new CANNON.Vec3(sx, sy, sz)) }); b.position.set(x, y, z); world.addBody(b); };
-  wall(-hx - 1, 8, 0, 1, 10, hz + 3); wall(hx + 1, 8, 0, 1, 10, hz + 3);
-  wall(0, 8, -hz - 1, hx + 3, 10, 1); wall(0, 8, hz + 1, hx + 3, 10, 1);
-  wall(0, 14, 0, hx + 3, 1, hz + 3);
+  wall(-wx - 1, 8, 0, 1, 10, wz + 3); wall(wx + 1, 8, 0, 1, 10, wz + 3);
+  wall(0, 8, -wz - 1, wx + 3, 10, 1); wall(0, 8, wz + 1, wx + 3, 10, 1);
+  wall(0, 14, 0, wx + 3, 1, wz + 3);
 
   /* โยนเต๋าจากขอบจอคนละด้าน พุ่งข้ามจอ */
   const sides = [0, 1, 2, 3].sort(() => Math.random() - .5);
   const bodies = dice.map((_, i) => {
     const s = sides[i % 4];
-    const p = s === 0 ? [-hx + 1, 0, rf(-.6, .6) * hz] : s === 1 ? [hx - 1, 0, rf(-.6, .6) * hz] : s === 2 ? [rf(-.6, .6) * hx, 0, -hz + 1] : [rf(-.6, .6) * hx, 0, hz - 1];
+    const p = s === 0 ? [-wx + 1, 0, rf(-.6, .6) * wz] : s === 1 ? [wx - 1, 0, rf(-.6, .6) * wz] : s === 2 ? [rf(-.6, .6) * wx, 0, -wz + 1] : [rf(-.6, .6) * wx, 0, wz - 1];
     const b = new CANNON.Body({ mass: 1, material: mat, shape: new CANNON.Box(new CANNON.Vec3(.5, .5, .5)) });
     b.position.set(p[0], rf(2.5, 4.5), p[2]);
-    const dir = new CANNON.Vec3(rf(-.45, .45) * hx - p[0], 0, rf(-.45, .45) * hz - p[2]); dir.normalize();
+    const dir = new CANNON.Vec3(rf(-.45, .45) * wx - p[0], 0, rf(-.45, .45) * wz - p[2]); dir.normalize();
     const sp = rf(24, 40); b.velocity.set(dir.x * sp, rf(0, 5), dir.z * sp);
     b.angularVelocity.set(rf(-28, 28), rf(-28, 28), rf(-28, 28));
     b.quaternion.setFromEuler(rf(0, 6.28), rf(0, 6.28), rf(0, 6.28));
@@ -152,7 +144,6 @@ async function run() {
     }
   });
 
-  rep("จำลองเสร็จ " + frames[0].length + "f");
   /* three.js */
   const tex = (kind, col) => {
     const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -199,16 +190,16 @@ async function run() {
         const k = Math.max(0, Math.min(N - 1, Math.floor((now - t0) / 1000 * 60)));
         apply(k);
         if (k >= N - 1) {
-          if (!done) { done = true; rep("จบ"); tagIn(0); fadeAll([r.domElement, tag], 1800); }
+          if (!done) { done = true; tagIn(0); fadeAll([r.domElement, tag], 1800); }
           if (now - t0 > N / 60 * 1000 + 2600) return;
         }
         requestAnimationFrame(loop);
-      } catch (e) { rep("ERR loop " + e); }
+      } catch (e) { console.error("dice loop:", e); }
     };
     requestAnimationFrame(loop);
   } catch (e) { r.domElement.remove(); throw e; }
 }
 const note = t => { if (!DBG) return; const m = document.createElement("div"); m.style.cssText = "position:fixed;left:8px;bottom:8px;color:#fff;background:#0008;padding:4px 8px;font:12px monospace;z-index:9"; m.textContent = t; document.body.append(m); };
-run().then(() => note(`dice.html v3: ฟิสิกส์ทำงาน (${innerWidth}x${innerHeight})`)).catch(e => { console.warn("physics dice fallback:", e); rep("ERR " + e); note("dice.html v3: ฟิสิกส์ไม่ทำงาน ใช้ CSS แทน → " + e); cssDice(); });
+run().then(() => note(`dice.html v3: ฟิสิกส์ทำงาน (${innerWidth}x${innerHeight})`)).catch(e => { console.warn("physics dice fallback:", e); note("dice.html v3: ฟิสิกส์ไม่ทำงาน ใช้ CSS แทน → " + e); cssDice(); });
 </script>
 </body></html>
