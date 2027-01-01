@@ -1,5 +1,7 @@
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 import { ACTIONS, DEFAULT_SKILLS, DIST, LIMIT, NS, ladName, mergeRoll, odds, outcome, readRoll, readSheet, rnd, rollDice, sgn } from "./shared.js";
+import { playHits, sfxChannel, simpleHits, unlock } from "./sfx.js";
+import { SKINS, skinId, skinVars } from "./skins.js";
 import { SHEET_KEY, loadHistory, loadSheet, local, saveHistory, updateSheet } from "./store.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -27,6 +29,8 @@ let history = [];
 let mine = null;
 let sheet = readSheet(null);
 let dmode = local.get("panelDice", "3d");
+let skin = skinId(local.get("skin", ""));
+let volume = local.get("volume", .6);
 
 /* ค่าที่กรอกค้างไว้ จำข้ามการปิดแผง */
 const st = { action: "overcome", skill: 2, label: "", opp: "2", free: 0, paid: 0, mods: [], secret: false, ...local.get("form", {}) };
@@ -148,7 +152,7 @@ function doRoll() {
   const free = Math.max(0, +st.free || 0), paid = Math.max(0, +st.paid || 0);
   if (!spendFp(paid)) return;
   const r = { id: crypto.randomUUID(), pid: me.id, who: me.name, color: me.color, label: st.label.trim(), action: st.action, skill: +st.skill,
-    mods: st.mods.filter(m => m.on).map(({ n, v }) => ({ n, v })), free, paid, rr: 0, dice: rollDice(), opp: num(st.opp), secret: st.secret, at: Date.now() };
+    mods: st.mods.filter(m => m.on).map(({ n, v }) => ({ n, v })), free, paid, rr: 0, dice: rollDice(), opp: num(st.opp), secret: st.secret, skin, at: Date.now() };
   st.free = st.paid = 0; $("#free").value = 0; $("#paid").value = 0; renderOdds();
   publish(r);
   showTab("roll"); $("main").scrollTop = 0;
@@ -201,11 +205,11 @@ function card(r, { own, anim } = {}) {
   const total = own ? `${sgn(r.total)}<small>${ladName(r.total)}</small>` : `<small>${ladName(r.total)}</small>${sgn(r.total)}`;
   return `<div class="card">
     <div class="who"><span><span class="dot" style="background:${esc(r.color)}"></span><b>${esc(r.who)}</b> <span class="mu">${ACT[r.action].name}</span></span><span class="mu meta">${meta.map(m => `<span>${m}</span>`).join("")}</span></div>
-    <div class="dice">${r.dice.map(d => die(d, anim, !own)).join("")}<div class="tot">${total}</div></div>
+    <div class="dice" style="${skinVars(r.skin)}">${r.dice.map(d => die(d, anim, !own)).join("")}<div class="tot">${total}</div></div>
     ${res}<div class="sum">${parts.map(p => `<span>${p}</span>`).join("")}</div>
     ${acts ? `<div class="acts">${acts}</div>` : ""}</div>`;
 }
-function renderLast(anim) { const el = $("#last"); if (el) { el.classList.toggle("empty", !mine); el.innerHTML = mine ? card(mine, { own: true, anim }) : `<div class="dice">${[1, -1, 0, 1].map(d => die(d, false, true)).join("")}</div><div>เลือกแอ็กชันและทักษะ แล้วกดทอด ผลจะขึ้นตรงนี้</div>`; } animate3d(); }
+function renderLast(anim) { const el = $("#last"); if (el) { el.classList.toggle("empty", !mine); el.innerHTML = mine ? card(mine, { own: true, anim }) : `<div class="dice" style="${skinVars(skin)}">${[1, -1, 0, 1].map(d => die(d, false, true)).join("")}</div><div>เลือกแอ็กชันและทักษะ แล้วกดทอด ผลจะขึ้นตรงนี้</div>`; } animate3d(); }
 function renderLog(animId) { $("#log").innerHTML = history.length ? history.map(r => card(r, { anim: r.id === animId })).join("") : `<div class="mu">ยังไม่มีการทอดในห้องนี้ เมื่อมีคนทอด ผลจะเก็บไว้ที่นี่แม้คุณปิดแผงอยู่</div>`; }
 
 function applyRoll(data) {
@@ -213,6 +217,7 @@ function applyRoll(data) {
   const merged = mergeRoll(history, r); if (!merged) return;
   history = merged.history;
   if (r.pid === me.id) { mine = r; renderLast(merged.rolled); }
+  if (merged.rolled && !local.get("screen", 1)) playHits(r.skin, simpleHits(), volume);   // ปิดเต๋าบนหน้าจอไว้ ก็ยังได้ยินเสียง
   renderLog(merged.rolled ? r.id : null);
 }
 
@@ -263,12 +268,27 @@ function renderParty() {
 /* ---------- แท็บตั้งค่า ---------- */
 function buildSettings() {
   $("#settings").innerHTML = `
+  <h3 style="margin-top:0">สกินลูกเต๋า</h3>
+  <div class="skins" role="radiogroup" aria-label="สกินลูกเต๋า">${Object.entries(SKINS).map(([k, s]) => `<button type="button" role="radio" data-skin="${k}" style="${skinVars(k)}"><span class="pair">${die(1, false, true)}${die(-1, false, true)}</span><b>${s.name}</b><span class="mu">${s.note}</span></button>`).join("")}</div>
+  <button type="button" class="btn" id="try" style="margin-top:8px;width:100%">ลองทอย (เห็นเฉพาะคุณ)</button>
+  <p class="mu" style="margin:6px 0 0">คนอื่นจะเห็นและได้ยินสกินของคุณเมื่อคุณทอย</p>
+  <h3>เสียงและการแสดงผล</h3>
+  <label for="vol">ความดังเสียงเต๋า <span id="voln"></span></label>
+  <input id="vol" type="range" min="0" max="100" step="5" value="${Math.round(volume * 100)}">
   <label for="scr">เต๋าบนหน้าจอ (เห็นเมื่อมีคนทอด)</label>
   <select id="scr"><option value="1">เปิด</option><option value="0">ปิด</option></select>
   <label for="dmode">รูปแบบลูกเต๋าในแผงนี้</label>
   <select id="dmode"><option value="3d">3D (ลูกบาศก์)</option><option value="2d">2D (แบน)</option></select>
   <h3>ประวัติ</h3>
   <button type="button" class="btn" id="hclr">ล้างประวัติในเครื่องนี้</button>`;
+  const markSkin = () => document.querySelectorAll("[data-skin]").forEach(b => { const on = b.dataset.skin === skin; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+  const showVol = () => { $("#voln").textContent = volume ? Math.round(volume * 100) + "%" : "ปิดเสียง"; };
+  markSkin(); showVol();
+  const sample = async () => { if (await unlock()) playHits(skin, [[0, .8, 0], [.14, .4, 0]], volume); };
+  $(".skins").onclick = e => { const b = e.target.closest("[data-skin]"); if (!b) return; skin = b.dataset.skin; local.set("skin", skin); markSkin(); if (!mine) renderLast(); sample(); };
+  $("#vol").oninput = e => { volume = e.target.value / 100; local.set("volume", volume); showVol(); };
+  $("#vol").onchange = sample;
+  $("#try").onclick = () => OBR.broadcast.sendMessage(NS + "/preview", { skin }, { destination: "LOCAL" });
   $("#scr").value = local.get("screen", 1) ? "1" : "0";
   $("#dmode").value = dmode;
   $("#scr").onchange = e => local.set("screen", +e.target.value);
@@ -380,6 +400,10 @@ OBR.onReady(async () => {
   setTheme(theme); OBR.theme.onChange(setTheme);
 
   buildRoll(); buildSettings(); renderSheet(); renderLog(); refreshSheetViews(); bind(); showTab("roll");
+
+  /* เปิดเสียงเมื่อคลิกครั้งแรก แล้วรับจังหวะจากหน้าเต๋าบนจอมาเล่นที่นี่ ถ้าหน้านั้นถูกเบราว์เซอร์ห้ามเสียง */
+  addEventListener("pointerdown", unlock); addEventListener("keydown", unlock);
+  new BroadcastChannel(sfxChannel(me.id)).onmessage = ({ data }) => playHits(data.skin, data.hits, volume);
 
   OBR.broadcast.onMessage(NS + "/roll", ev => applyRoll(ev.data));
   OBR.player.onChange(p => { me = { id: me.id, name: p.name, color: p.color, role: p.role }; adoptSheet(p.metadata[SHEET_KEY]); renderParty(); });

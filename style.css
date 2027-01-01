@@ -4,7 +4,7 @@
   --tx:#f1ebdc;--mu:#a9bfc1;
   --plus:#86dba4;--minus:#ff937f;--tie:#8fa9ae;--gold:#f5c451;
   --hi:#f2e8d0;--hi-ink:#15303a;              /* ปุ่มหลักและสิ่งที่เลือกอยู่ */
-  --bone:#f2e8d0;--d-plus:#14734a;--d-minus:#b5392a;--d-zero:#6d6a5e;
+  --bone:#f2e8d0;--d-plus:#14734a;--d-minus:#b5392a;--d-zero:#6d6a5e;--d-edge:#cbbd9c;
   --display:"Pridi","Noto Serif Thai",serif;
 }
 :root.light{
@@ -69,14 +69,14 @@ textarea{resize:vertical;min-height:54px;display:block}
 
 /* ลูกเต๋า */
 .die,.face{display:grid;place-items:center;font-weight:600;background:var(--bone);color:var(--d-zero)}
-.die{width:38px;height:38px;border-radius:8px;font-size:25px;line-height:1}
+.die{width:38px;height:38px;border-radius:8px;font-size:25px;line-height:1;box-shadow:inset 0 0 0 1px var(--d-edge)}
 .die.p,.face.p{color:var(--d-plus)}.die.m,.face.m{color:var(--d-minus)}
 .die.spin{animation:sp .35s ease-out}@keyframes sp{from{transform:rotate(-120deg) scale(.4);opacity:0}}
 @media(prefers-reduced-motion:reduce){.die.spin{animation:none}}
 .scene{width:44px;height:44px;perspective:320px;margin:7px 6px 10px 5px}
 .tilt{width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(-20deg) rotateY(24deg)}
 .cube{width:100%;height:100%;position:relative;transform-style:preserve-3d}
-.face{position:absolute;inset:0;font-size:31px;line-height:1;border-radius:6px;box-shadow:inset 0 0 0 1px #15303a40;backface-visibility:hidden}
+.face{position:absolute;inset:0;font-size:31px;line-height:1;border-radius:6px;box-shadow:inset 0 0 0 1px var(--d-edge);backface-visibility:hidden}
 
 /* แอ็กชัน */
 .seg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
@@ -138,3 +138,9 @@ button.box:hover{box-shadow:inset 0 0 0 1px var(--line)}
 #sheet input[data-k]:not([type=number]),.sk{margin-bottom:6px}
 .con{display:flex;align-items:baseline;gap:8px}.con label{flex:none;width:92px;margin:0}
 #settings label{margin-top:10px}
+.skins{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.skins button{display:grid;justify-items:center;padding:10px 4px 7px;border:0;border-radius:8px;background:var(--raised);line-height:1.35}
+.skins button:hover{box-shadow:inset 0 0 0 1px var(--line)}
+.skins button.on{background:var(--hi);color:var(--hi-ink)}.skins button.on .mu{color:inherit}
+.skins .pair{display:flex;gap:4px;margin-bottom:6px}.skins .die{width:32px;height:32px;font-size:22px}
+input[type=range]{padding:0;height:24px;background:none;accent-color:var(--gold)}
