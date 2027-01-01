@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dice</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/pridi@5/500.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
 <style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;pointer-events:none;font:600 16px system-ui,"Sarabun","Noto Sans Thai",sans-serif}
 canvas{position:fixed;inset:0}
@@ -13,8 +13,8 @@ canvas{position:fixed;inset:0}
 .die{position:absolute;width:var(--s);height:var(--s);margin:calc(var(--s)/-2) 0 0 calc(var(--s)/-2)}
 .tilt{width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(-20deg) rotateY(24deg)}
 .cube{width:100%;height:100%;position:relative;transform-style:preserve-3d}
-.face{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--s)*.55);font-weight:800;border:2px solid #cbbd9c;border-radius:calc(var(--s)*.16);background:#f2e8d0;backface-visibility:hidden}
-.p{color:#14734a}.m{color:#b5392a}.z{color:#6d6a5e}
+.face{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--s)*.55);font-weight:800;border:2px solid var(--d-edge);border-radius:calc(var(--s)*.16);background:var(--bone);backface-visibility:hidden}
+.p{color:var(--d-plus)}.m{color:var(--d-minus)}.z{color:var(--d-zero)}
 .shadow{position:absolute;left:10%;width:80%;bottom:calc(var(--s)*-.3);height:calc(var(--s)*.18);background:rgba(0,0,0,.6);filter:blur(8px);border-radius:50%;opacity:0}
 </style></head>
 <body><div id="tag"><i id="dot"></i><span id="txt"></span><b id="num"></b></div>
@@ -86,9 +86,25 @@ async function cssDice() {
 </script>
 
 <script type="module">
+import { SKINS, skinId, skinVars } from "./skins.js";
+import { playHits, sfxChannel, simpleHits, unlock } from "./sfx.js";
+import { makeFx, makeMaterials } from "./fx.js";
+
+const skinKey = skinId(q.get("s")), skin = SKINS[skinKey];
+document.documentElement.style.cssText += skinVars(skinKey);
+
+/* เบราว์เซอร์มักห้ามหน้านี้เล่นเสียงเพราะไม่มีใครคลิกในหน้านี้ ถ้าเล่นไม่ได้ให้แผง Fate Dice ที่เปิดอยู่เล่นแทน */
+const volume = Number(q.get("v") ?? .6), canPlay = volume > 0 ? unlock() : Promise.resolve(false);
+let playsHere = false; canPlay.then(ok => { playsHere = ok; });
+function sound(hits) {
+  if (!(volume > 0)) return;
+  if (playsHere) return playHits(skinKey, hits, volume);
+  const ch = new BroadcastChannel(sfxChannel(q.get("p") || "")); ch.postMessage({ skin: skinKey, hits }); setTimeout(() => ch.close(), 1000);
+}
+
 /* ---------- ฟิสิกส์จริง: three.js + cannon-es ---------- */
 async function run() {
-  const [THREE, CANNON] = await Promise.all([import("three"), import("cannon-es")]);
+  const [THREE, CANNON, { RoundedBoxGeometry }] = await Promise.all([import("three"), import("cannon-es"), import("three/addons/geometries/RoundedBoxGeometry.js"), canPlay]);
   const [W, H] = await stableSize(), n = dice.length;
   if (!n) return;
   const S = Math.round(Math.min(Math.max(Math.min(W, H) * 0.1, 56), 100)); // ขนาดเต๋า (px)
@@ -97,9 +113,9 @@ async function run() {
   const wx = hx - .8, wz = hz - .8, nz = hz - (H * .04 + 56) / S - .4;                                        // กำแพงร่นเข้ามา เพราะมุมกล้องดันหน้าบนของเต๋าออกนอกจอ (nz = ด้านบน เว้นที่ให้ป้ายผล)
 
   /* โลกฟิสิกส์: พื้น + กำแพงรอบจอ + เพดาน */
-  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -60, 0) });
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -skin.phys.gravity, 0) });
   const mat = new CANNON.Material("m");
-  world.addContactMaterial(new CANNON.ContactMaterial(mat, mat, { friction: 0.35, restitution: 0.45 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(mat, mat, { friction: 0.35, restitution: skin.phys.bounce }));
   const floor = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), material: mat });
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0); world.addBody(floor);
   const wall = (x, y, z, sx, sy, sz) => { const b = new CANNON.Body({ mass: 0, material: mat, shape: new CANNON.Box(new CANNON.Vec3(sx, sy, sz)) }); b.position.set(x, y, z); world.addBody(b); };
@@ -123,10 +139,18 @@ async function run() {
 
   /* จำลองล่วงหน้าแล้วบันทึกทุกเฟรม */
   const frames = bodies.map(() => []);
+  /* จดทุกการกระทบ เพื่อเล่นเสียงและเอฟเฟกต์ให้ตรงจังหวะภาพ */
+  const hits = [], lastHit = bodies.map(() => -9); let simFrame = 0;
+  bodies.forEach((b, i) => b.addEventListener("collide", e => {
+    const other = bodies.indexOf(e.body), v = Math.abs(e.contact.getImpactVelocityAlongNormal());
+    if ((other >= 0 && other < i) || v < 1.5 || simFrame - lastHit[i] < 4) return;
+    lastHit[i] = simFrame;
+    hits.push({ f: simFrame, i, power: Math.min(1, v / 20), floor: e.body === floor, x: b.position.x, y: b.position.y, z: b.position.z });
+  }));
   let still = 0;
   for (let f = 0; f < 190; f++) {
     if (f > 100) { const dmp = f > 140 ? .95 : .7; bodies.forEach(b => { b.linearDamping = dmp; b.angularDamping = dmp; }); }
-    world.step(1 / 60);
+    simFrame = f; world.step(1 / 60);
     bodies.forEach((b, i) => frames[i].push([b.position.x, b.position.y, b.position.z, b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w]));
     if (f > 45) { still = bodies.every(b => b.velocity.length() < .25 && b.angularVelocity.length() < .5) ? still + 1 : 0; if (still > 8) break; }
   }
@@ -148,17 +172,7 @@ async function run() {
   });
 
   /* three.js */
-  const tex = (kind, col) => {
-    const c = document.createElement("canvas"); c.width = c.height = 128;
-    const g = c.getContext("2d"); g.fillStyle = "#f2e8d0"; g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = "#cbbd9c"; g.lineWidth = 4; g.strokeRect(2, 2, 124, 124); g.strokeStyle = col; g.fillStyle = col;
-    if (kind === 1) { g.fillRect(54, 24, 20, 80); g.fillRect(24, 54, 80, 20); }
-    else if (kind === -1) g.fillRect(24, 54, 80, 20);
-    else { g.lineWidth = 12; g.beginPath(); g.arc(64, 64, 34, 0, 6.2832); g.stroke(); }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-  };
-  const M = { 1: "#14734a", "-1": "#b5392a", 0: "#6d6a5e" };
-  Object.keys(M).forEach(k => { M[k] = new THREE.MeshStandardMaterial({ map: tex(+k, M[k]), roughness: .4, metalness: .1 }); });
+  const M = makeMaterials(THREE, skinKey, skin);
 
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(W, H); r.setClearColor(0x000000, 0);
@@ -175,25 +189,47 @@ async function run() {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(hx * 2 + 6, hz * 2 + 6), new THREE.ShadowMaterial({ opacity: .45 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const geo = skin.look.sharp ? new THREE.BoxGeometry(1, 1, 1) : new RoundedBoxGeometry(1, 1, 1, 4, skin.look.round || .09);
+    const fx = makeFx(THREE, scene, skin, S * r.getPixelRatio());
     const meshes = dice.map((d, i) => {
       const pool = [1, 1, 0, 0, -1, -1]; pool.splice(pool.indexOf(d), 1); pool.sort(() => Math.random() - .5);
       let p = 0; const mats = [0, 1, 2, 3, 4, 5].map(k => (k === upFace[i] ? M[d] : M[pool[p++]]));
-      const m = new THREE.Mesh(geo, mats); m.castShadow = true; scene.add(m); return m;
+      const m = new THREE.Mesh(geo, mats); m.castShadow = true;
+      const g = new THREE.Group(); g.add(m); scene.add(g); return { g, m };   // กลุ่มนอกใช้ยุบ/ยืดตามแนวพื้นโลก
     });
 
     /* เล่นเฟรมที่บันทึกไว้ */
-    const N = frames[0].length, t0 = performance.now(); let done = false;
-    const apply = k => { meshes.forEach((m, i) => { const a = frames[i][k]; m.position.set(a[0], a[1], a[2]); m.quaternion.set(a[3], a[4], a[5], a[6]); }); r.render(scene, cam); };
-    if (calm) { apply(N - 1); tagIn(0); return; }
+    const N = frames[0].length; let done = false, shown = -1, nextHit = 0, last = 0;
+    const squash = dice.map(() => null);
+    const apply = (k, now) => {
+      meshes.forEach(({ g, m }, i) => {
+        const a = frames[i][k]; g.position.set(a[0], a[1], a[2]); m.quaternion.set(a[3], a[4], a[5], a[6]);
+        if (!squash[i]) return;
+        const t = (now - squash[i].at) / 1000, w = squash[i].power * .45 * Math.exp(-6 * t) * Math.cos(24 * t);
+        g.scale.set(1 + w * .7, 1 - w, 1 + w * .7);
+      });
+    };
+    const soundOf = h => [h.f / 60, h.power * (h.floor ? 1 : .6), h.x / hx * .7];
+    if (calm) { apply(N - 1, 0); r.render(scene, cam); sound([[0, .6, 0]]); tagIn(0); return; }
+    const t0 = performance.now(); sound(hits.map(soundOf));
     const loop = () => {
       try {
         const now = performance.now();
         /* กัน k ติดลบ: timestamp ของ rAF อาจเก่ากว่า t0 ทำให้ frames[i][-1] เป็น undefined แล้วลูปพังเงียบๆ */
         const k = Math.max(0, Math.min(N - 1, Math.floor((now - t0) / 1000 * 60)));
-        apply(k);
+        for (; nextHit < hits.length && hits[nextHit].f <= k; nextHit++) {
+          const h = hits[nextHit]; fx.hit(h.x, h.y, h.z, h.power, h.floor);
+          if (skin.fx.squash) squash[h.i] = { at: now, power: h.power };
+        }
+        for (let f = Math.max(shown + 1, k - 6); f <= k; f++) frames.forEach(fr => {
+          const a = fr[f], b = fr[Math.max(0, f - 1)];
+          fx.trail(f, a[0], a[1], a[2], Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > .05);
+        });
+        shown = k;
+        apply(k, now); fx.update(Math.min(.05, (now - (last || now)) / 1000)); last = now;
+        r.render(scene, cam);
         if (k >= N - 1) {
-          if (!done) { done = true; tagIn(0); fadeAll([r.domElement, tag], 1800); }
+          if (!done) { done = true; frames.forEach(fr => { const a = fr[N - 1]; fx.settle(a[0], a[2]); }); tagIn(0); fadeAll([r.domElement, tag], 1800); }
           if (now - t0 > N / 60 * 1000 + 2600) return;
         }
         requestAnimationFrame(loop);
@@ -203,6 +239,6 @@ async function run() {
   } catch (e) { r.domElement.remove(); throw e; }
 }
 const note = t => { if (!DBG) return; const m = document.createElement("div"); m.style.cssText = "position:fixed;left:8px;bottom:8px;color:#fff;background:#0008;padding:4px 8px;font:12px monospace;z-index:9"; m.textContent = t; document.body.append(m); };
-run().then(() => note(`dice.html v3: ฟิสิกส์ทำงาน (${innerWidth}x${innerHeight})`)).catch(e => { console.warn("physics dice fallback:", e); note("dice.html v3: ฟิสิกส์ไม่ทำงาน ใช้ CSS แทน → " + e); cssDice(); });
+run().then(() => note(`dice.html v3: ฟิสิกส์ทำงาน (${innerWidth}x${innerHeight})`)).catch(e => { console.warn("physics dice fallback:", e); note("dice.html v3: ฟิสิกส์ไม่ทำงาน ใช้ CSS แทน → " + e); cssDice(); sound(calm ? [[0, .6, 0]] : simpleHits(.82)); });
 </script>
 </body></html>

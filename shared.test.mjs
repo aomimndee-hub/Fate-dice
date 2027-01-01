@@ -36,3 +36,7 @@ test("เต๋าออกเฉพาะ -1, 0, 1 และชื่อ ladder
   for (let i = 0; i < 200; i++) assert.ok(rollDice().every(d => [-1, 0, 1].includes(d)));
   assert.equal(ladName(9), "Beyond Legendary"); assert.equal(ladName(-3), "Abysmal"); assert.equal(sgn(-2), "−2");
 });
+test("สกิน: ค่าที่ไม่รู้จักกลับเป็นค่าเริ่มต้น", () => {
+  assert.equal(readRoll({ ...base, skin: "steel" }).skin, "steel");
+  for (const skin of [undefined, "nope", "__proto__", "toString"]) assert.equal(readRoll({ ...base, skin }).skin, "bone");
+});

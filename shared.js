@@ -1,4 +1,6 @@
 // กติกาและรูปแบบข้อมูลที่ใช้ร่วมกันระหว่างแผง (app.js) และ background.js — ไม่แตะ DOM / OBR
+import { skinId } from "./skins.js";
+
 export const NS = "com.fatecore.dice";
 export const MAX_HISTORY = 50;
 
@@ -41,7 +43,7 @@ export function readRoll(d) {
     skill: int(d.skill, -20, 20),
     mods: (Array.isArray(d.mods) ? d.mods : []).slice(0, 30).map(m => ({ n: str(m?.n, 60), v: int(m?.v, -99, 99) })),
     free: int(d.free, 0, 99), paid: int(d.paid, 0, 99), rr: int(d.rr, 0, 999), rev: int(d.rev, 0, 9999),
-    dice: [...d.dice], opp: d.opp == null ? null : int(d.opp, -99, 99), secret: !!d.secret, at: int(d.at, 0, 1e14),
+    dice: [...d.dice], opp: d.opp == null ? null : int(d.opp, -99, 99), secret: !!d.secret, skin: skinId(d.skin), at: int(d.at, 0, 1e14),
   };
   r.sum = r.dice.reduce((a, b) => a + b, 0);
   r.total = r.sum + r.skill + r.mods.reduce((a, m) => a + m.v, 0) + 2 * (r.free + r.paid);
