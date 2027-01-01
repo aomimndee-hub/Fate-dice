@@ -1,39 +1,27 @@
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+import { NS, ladName, mergeRoll, readRoll } from "./shared.js";
+import { loadHistory, local, saveHistory, updateSheet } from "./store.js";
 
-const NS = "com.fatecore.dice";
+// background ทำงานตลอดแม้แผงปิดอยู่ จึงเป็นที่เดียวที่บันทึกประวัติ รับ Fate Point และเปิดเต๋าบนหน้าจอ
 const BASE = new URL(".", location.href).href;
 const SHOW_MS = 8000;                // เวลาที่หน้าต่างเต๋าค้างอยู่
-const DEBUG = false;                  // ตั้งเป็น false เมื่อใช้งานได้แล้ว
-const seen = new Map();              // roll id -> ผลเต๋าล่าสุด (กัน Invoke ทำให้เต๋ากลิ้งซ้ำ)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const dbg = m => {
-  if (!DEBUG) return;
-  OBR.notification.show("[debug] " + m, "INFO");
-  try { // เก็บล็อกถาวร ให้แผง Fate Dice เปิดอ่านได้
-    const a = JSON.parse(localStorage.getItem(NS + "/dbg") || "[]");
-    a.push(new Date().toLocaleTimeString() + " " + m);
-    localStorage.setItem(NS + "/dbg", JSON.stringify(a.slice(-40)));
-  } catch (e) {}
-};
 
-let slog = [], stimer = null, noSig = null;
 let current = null, timer = null, counter = 0, queue = Promise.resolve();
 
 async function closeCurrent() {
   clearTimeout(timer);
   if (!current) return;
   const old = current; current = null;
-  try { await OBR.modal.close(old); } catch (e) { /* ปิดไปแล้ว */ }
+  try { await OBR.modal.close(old); } catch { /* ปิดไปแล้ว */ }
   await sleep(300);                  // รอให้หน้าต่างเก่าหายจริงก่อนเปิดอันใหม่
 }
 
 async function show(r) {
-  try { if (localStorage.getItem(NS + "/screen") === "0") { dbg("เต๋าบนหน้าจอถูกตั้งเป็น ปิด"); return; } } catch (e) {}
+  if (!local.get("screen", 1)) return;
   await closeCurrent();
   const id = `${NS}/screen-roll-${++counter}`;   // ID ใหม่ทุกครั้ง
-  dbg("กำลังเปิดหน้าต่าง " + id.split("-").pop() + " dice=" + r.dice.join());
-  const q = new URLSearchParams({ d: r.dice.join(), t: r.total, n: r.who || "", c: r.color || "" });
-  if (DEBUG) q.set("rep", "1");
+  const q = new URLSearchParams({ d: r.dice.join(), t: r.total, l: ladName(r.total), n: r.who, c: r.color });
   try {
     await OBR.modal.open({
       id,
@@ -44,28 +32,31 @@ async function show(r) {
       disablePointerEvents: true,
     });
     current = id;
-    dbg("เปิดหน้าต่างเต๋าแล้ว");
-    if (DEBUG) noSig = setTimeout(() => dbg("หน้าเต๋าไม่ส่งสัญญาณใน 5 วิ"), 5000);
     timer = setTimeout(() => { if (current === id) closeCurrent(); }, SHOW_MS);
   } catch (e) {
     console.error("[Fate Dice] overlay error", e);
-    dbg("ERROR เปิดไม่ได้: " + (e?.message || e));
     OBR.notification.show("เต๋าบนหน้าจอเปิดไม่ได้: " + (e?.message || e), "ERROR");
   }
 }
 
+function onRoll(ev) {
+  const r = readRoll(ev.data); if (!r) return;
+  const merged = mergeRoll(loadHistory(), r); if (!merged) return;
+  saveHistory(merged.history);
+  if (merged.rolled) queue = queue.then(() => show(r)).catch(() => {});   // แค่ Invoke ไม่ต้องกลิ้งใหม่
+}
+
+async function onFatePoint(ev) {
+  if (ev.data?.to !== OBR.player.id) return;
+  const delta = Math.sign(Number(ev.data.delta)); if (!delta) return;
+  const sender = (await OBR.party.getPlayers()).find(p => p.connectionId === ev.connectionId);
+  if (sender?.role !== "GM") return;               // เฉพาะ GM เท่านั้นที่ให้/หักแต้มได้
+  const s = await updateSheet(x => { x.fp += delta; });
+  OBR.notification.show(`GM ${delta > 0 ? "ให้" : "หัก"} Fate Point 1 แต้ม (ตอนนี้ ${s.fp})`, "INFO");
+}
+
 OBR.onReady(() => {
-  dbg("background ทำงานแล้ว");
-  OBR.broadcast.onMessage(NS + "/status", ev => {
-    clearTimeout(noSig); slog.push(ev.data.t);
-    clearTimeout(stimer); stimer = setTimeout(() => { dbg(slog.join(" | ")); slog = []; }, 900);
-  });
-  OBR.broadcast.onMessage(NS + "/roll", ev => {
-    const r = ev.data, key = r.dice.join();
-    dbg("ได้รับผลทอดจาก " + r.who);
-    if (seen.get(r.id) === key) return;   // แค่ Invoke ไม่ต้องกลิ้งใหม่
-    seen.set(r.id, key);
-    if (seen.size > 100) seen.delete(seen.keys().next().value);
-    queue = queue.then(() => show(r)).catch(() => {});   // จัดคิว ไม่ให้เปิดชนกัน
-  });
+  OBR.broadcast.onMessage(NS + "/roll", onRoll);
+  OBR.broadcast.onMessage(NS + "/fp", ev => onFatePoint(ev).catch(e => console.error("[Fate Dice] fate point error", e)));
+  updateSheet(() => {}).catch(e => console.error("[Fate Dice] sheet restore error", e));   // กู้ชีตให้ปาร์ตี้เห็นทันทีที่เข้าห้อง
 });
