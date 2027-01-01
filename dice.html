@@ -1,21 +1,23 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dice</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/pridi@5/500.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
 <style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;pointer-events:none;font:600 16px system-ui,"Sarabun","Noto Sans Thai",sans-serif}
 canvas{position:fixed;inset:0}
-#tag{position:fixed;left:50%;top:10%;transform:translateX(-50%);background:rgba(20,24,38,.92);color:#fff;padding:8px 18px;border-radius:99px;opacity:0;white-space:nowrap;display:flex;gap:10px;align-items:center;font-size:18px}
+#tag{position:fixed;left:50%;top:4%;transform:translateX(-50%);background:#0f252ef0;color:#f1ebdc;padding:8px 20px;border-radius:12px;opacity:0;white-space:nowrap;display:flex;gap:10px;align-items:center;font-size:18px}
+#tag b{font:500 30px/1.1 "Pridi",serif}
 #tag i{width:11px;height:11px;border-radius:50%;display:inline-block}
 /* สำรอง (CSS) กรณีโหลด three.js ไม่ได้ */
 #stage{position:fixed;inset:0;perspective:900px}
 .die{position:absolute;width:var(--s);height:var(--s);margin:calc(var(--s)/-2) 0 0 calc(var(--s)/-2)}
 .tilt{width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(-20deg) rotateY(24deg)}
 .cube{width:100%;height:100%;position:relative;transform-style:preserve-3d}
-.face{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--s)*.55);font-weight:800;border:3px solid;border-radius:calc(var(--s)*.16);background:#eef0f8;backface-visibility:hidden}
-.p{color:#0f9d6a;border-color:#0f9d6a}.m{color:#d13a50;border-color:#d13a50}.z{color:#5d667f;border-color:#5d667f}
+.face{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--s)*.55);font-weight:800;border:2px solid #cbbd9c;border-radius:calc(var(--s)*.16);background:#f2e8d0;backface-visibility:hidden}
+.p{color:#14734a}.m{color:#b5392a}.z{color:#6d6a5e}
 .shadow{position:absolute;left:10%;width:80%;bottom:calc(var(--s)*-.3);height:calc(var(--s)*.18);background:rgba(0,0,0,.6);filter:blur(8px);border-radius:50%;opacity:0}
 </style></head>
-<body><div id="tag"><i id="dot"></i><span id="txt"></span></div>
+<body><div id="tag"><i id="dot"></i><span id="txt"></span><b id="num"></b></div>
 
 <script>
 const q = new URLSearchParams(location.search);
@@ -30,7 +32,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tag = document.getElementById("tag");
 function tagIn(delay) {
   document.getElementById("dot").style.background = /^#[0-9a-f]{3,8}$/i.test(color) ? color : "#888";
-  document.getElementById("txt").textContent = `${name} · ${sgn(total)} ${ladder}`.trim();
+  document.getElementById("txt").textContent = name;
+  document.getElementById("num").textContent = `${sgn(total)} ${ladder}`.trim();
   if (calm) tag.style.opacity = 1; else tag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay, fill: "forwards" });
 }
 function fadeAll(els, delay) { if (!calm && !DBG) els.forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, delay, fill: "forwards" })); }
@@ -91,7 +94,7 @@ async function run() {
   const S = Math.round(Math.min(Math.max(Math.min(W, H) * 0.1, 56), 100)); // ขนาดเต๋า (px)
   const hz = H / (2 * S), hx = W / (2 * S);                                // ครึ่งจอ หน่วย = 1 ลูกเต๋า
 
-  const wx = hx - .8, wz = hz - .8;                                        // กำแพงร่นเข้ามา เพราะมุมกล้องดันหน้าบนของเต๋าออกนอกจอ
+  const wx = hx - .8, wz = hz - .8, nz = hz - (H * .04 + 56) / S - .4;                                        // กำแพงร่นเข้ามา เพราะมุมกล้องดันหน้าบนของเต๋าออกนอกจอ (nz = ด้านบน เว้นที่ให้ป้ายผล)
 
   /* โลกฟิสิกส์: พื้น + กำแพงรอบจอ + เพดาน */
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -60, 0) });
@@ -101,14 +104,14 @@ async function run() {
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0); world.addBody(floor);
   const wall = (x, y, z, sx, sy, sz) => { const b = new CANNON.Body({ mass: 0, material: mat, shape: new CANNON.Box(new CANNON.Vec3(sx, sy, sz)) }); b.position.set(x, y, z); world.addBody(b); };
   wall(-wx - 1, 8, 0, 1, 10, wz + 3); wall(wx + 1, 8, 0, 1, 10, wz + 3);
-  wall(0, 8, -wz - 1, wx + 3, 10, 1); wall(0, 8, wz + 1, wx + 3, 10, 1);
+  wall(0, 8, -nz - 1, wx + 3, 10, 1); wall(0, 8, wz + 1, wx + 3, 10, 1);
   wall(0, 14, 0, wx + 3, 1, wz + 3);
 
   /* โยนเต๋าจากขอบจอคนละด้าน พุ่งข้ามจอ */
   const sides = [0, 1, 2, 3].sort(() => Math.random() - .5);
   const bodies = dice.map((_, i) => {
     const s = sides[i % 4];
-    const p = s === 0 ? [-wx + 1, 0, rf(-.6, .6) * wz] : s === 1 ? [wx - 1, 0, rf(-.6, .6) * wz] : s === 2 ? [rf(-.6, .6) * wx, 0, -wz + 1] : [rf(-.6, .6) * wx, 0, wz - 1];
+    const p = s === 0 ? [-wx + 1, 0, rf(-.6, .6) * wz] : s === 1 ? [wx - 1, 0, rf(-.6, .6) * wz] : s === 2 ? [rf(-.6, .6) * wx, 0, -nz + 1] : [rf(-.6, .6) * wx, 0, wz - 1];
     const b = new CANNON.Body({ mass: 1, material: mat, shape: new CANNON.Box(new CANNON.Vec3(.5, .5, .5)) });
     b.position.set(p[0], rf(2.5, 4.5), p[2]);
     const dir = new CANNON.Vec3(rf(-.45, .45) * wx - p[0], 0, rf(-.45, .45) * wz - p[2]); dir.normalize();
@@ -147,14 +150,14 @@ async function run() {
   /* three.js */
   const tex = (kind, col) => {
     const c = document.createElement("canvas"); c.width = c.height = 128;
-    const g = c.getContext("2d"); g.fillStyle = "#eef0f8"; g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = col; g.lineWidth = 10; g.strokeRect(5, 5, 118, 118); g.fillStyle = col;
+    const g = c.getContext("2d"); g.fillStyle = "#f2e8d0"; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = "#cbbd9c"; g.lineWidth = 4; g.strokeRect(2, 2, 124, 124); g.strokeStyle = col; g.fillStyle = col;
     if (kind === 1) { g.fillRect(54, 24, 20, 80); g.fillRect(24, 54, 80, 20); }
     else if (kind === -1) g.fillRect(24, 54, 80, 20);
     else { g.lineWidth = 12; g.beginPath(); g.arc(64, 64, 34, 0, 6.2832); g.stroke(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   };
-  const M = { 1: "#0f9d6a", "-1": "#d13a50", 0: "#5d667f" };
+  const M = { 1: "#14734a", "-1": "#b5392a", 0: "#6d6a5e" };
   Object.keys(M).forEach(k => { M[k] = new THREE.MeshStandardMaterial({ map: tex(+k, M[k]), roughness: .4, metalness: .1 }); });
 
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -165,8 +168,8 @@ async function run() {
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(35, W / H, .1, 200);
     cam.position.set(0, hz / Math.tan(THREE.MathUtils.degToRad(17.5)), 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 1.7));
-    const dl = new THREE.DirectionalLight(0xffffff, 2.6); dl.position.set(4, 16, 6); dl.castShadow = true;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f88, 1.5));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.9); dl.position.set(4, 16, 6); dl.castShadow = true;
     dl.shadow.mapSize.set(2048, 2048); const R = Math.max(hx, hz) + 3, sc = dl.shadow.camera;
     sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 40; scene.add(dl);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(hx * 2 + 6, hz * 2 + 6), new THREE.ShadowMaterial({ opacity: .45 }));

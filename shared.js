@@ -17,7 +17,7 @@ export function rnd(n) {
 }
 export const rollDice = () => Array.from({ length: 4 }, () => rnd(3) - 1);
 
-const DIST = [1, 4, 10, 16, 19, 16, 10, 4, 1]; // 4dF: จำนวนวิธีที่ได้ผลรวม -4..+4 จากทั้งหมด 81
+export const DIST = [1, 4, 10, 16, 19, 16, 10, 4, 1]; // 4dF: จำนวนวิธีที่ได้ผลรวม -4..+4 จากทั้งหมด 81
 /** โอกาส (%) ของผลแต่ละแบบ เมื่อค่ารวมก่อนทอดคือ base และเทียบกับ opp */
 export function odds(base, opp) {
   const n = { fail: 0, tie: 0, success: 0, style: 0 };
